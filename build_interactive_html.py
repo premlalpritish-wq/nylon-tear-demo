@@ -37,7 +37,7 @@ html = f"""<!DOCTYPE html>
   * {{ box-sizing: border-box; margin: 0; padding: 0; }}
   html, body {{
     width: 100%; height: 100%; overflow: hidden;
-    background: radial-gradient(circle at 50% 40%, #59585f 0%, #3f3e45 60%, #2a2a30 100%);
+    background: radial-gradient(circle at 50% 42%, #50515a 0%, #3d3e46 58%, #2e2f36 100%);
     color: var(--text);
     font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
     user-select: none;
@@ -338,7 +338,7 @@ function buildStudioEnvironment() {{
   }}
 
   // Tall vertical key softbox (produces silky vertical softbox reflections down thighs, knees & wet clearcoat!)
-  addPanel(1.3, 4.8, [-2.4, 1.8, 3.0], [0, 0.5, 0], 0xfff7f0, 3.6);
+  addPanel(1.5, 4.8, [-2.4, 1.8, 3.0], [0, 0.5, 0], 0xfff7f0, 2.8);
   // Secondary narrow vertical strip on front-right for realistic wet droplet glints
   addPanel(0.75, 4.4, [2.6, 1.5, 2.5], [0, 0.5, 0], 0xffebe2, 2.1);
   // Soft overhead beauty softbox
@@ -355,7 +355,7 @@ function buildStudioEnvironment() {{
 scene.environment = buildStudioEnvironment();
 
 // ---- Real Studio Lights + Soft Beauty-Overhead Self-Shadows ----
-const keyLight = new THREE.DirectionalLight(0xfff4ec, 2.25);
+const keyLight = new THREE.DirectionalLight(0xfff4ec, 1.95);
 keyLight.position.set(0.95, 3.4, 2.2);
 keyLight.castShadow = true;
 keyLight.shadow.mapSize.set(1024, 1024);
@@ -498,20 +498,25 @@ const GLSL_NOISE_AND_LIQUID = `
     return v;
   }}
 
-  // Organic domain-warped liquid film & sinuous falling droplet beads (NO ruler-straight stripes!)
+  // Organic domain-warped meandering rivulet ridges & clinging droplet beads (ZERO opaque blobs or ruler stripes!)
   float getOrganicLiquid(vec2 uv, float time, float wetMask) {{
     if (wetMask < 0.02) return 0.0;
     float ang = uv.x * 6.283185307;
     // Domain-warp seamlessly around cylinder circumference
-    vec2 sp = vec2(cos(ang) * 3.8 + 7.2, sin(ang) * 3.8 + uv.y * 5.2);
-    float warp = (_fbm(sp * 1.6) - 0.5) * 0.85;
-    float flowY = uv.y * 6.5 - time * 0.28;
-    float film = _fbm(vec2(cos(ang) * 6.5 + warp, flowY * 0.85 + sin(ang) * 2.2));
-    // Sparse falling glistening droplet beads following the warped contour
-    float dBead = _fbm(vec2(cos(ang) * 10.0 + warp * 1.4, uv.y * 14.0 - time * 0.55));
-    float beads = smoothstep(0.66, 0.82, dBead) * 1.1;
-    float pool = smoothstep(0.32, 0.72, film) * 0.72;
-    return clamp((pool + beads) * smoothstep(0.04, 0.34, wetMask), 0.0, 1.35);
+    vec2 sp = vec2(cos(ang) * 4.4 + 7.2, sin(ang) * 4.4 + uv.y * 5.8);
+    float warp = (_fbm(sp * 1.8) - 0.5) * 0.92;
+    float flowY = uv.y * 5.2 - time * 0.24;
+    // Primary & secondary meandering vertical rivulet filaments via abs(fbm - 0.5) contour ridges
+    float rNoise1 = _fbm(vec2(cos(ang) * 14.0 + warp * 1.5, flowY * 0.55 + sin(ang) * 4.8));
+    float rNoise2 = _fbm(vec2(cos(ang) * 22.0 - warp * 1.2 + 5.1, flowY * 0.72 + sin(ang) * 7.6));
+    float breakup = smoothstep(0.20, 0.52, _fbm(vec2(cos(ang) * 6.0 + 3.4, uv.y * 4.6 - time * 0.14)));
+    float riv1 = (1.0 - smoothstep(0.012, 0.068, abs(rNoise1 - 0.5))) * breakup;
+    float riv2 = (1.0 - smoothstep(0.010, 0.056, abs(rNoise2 - 0.5))) * 0.76 * breakup;
+    // Sparse glistening clinging droplet beads following the warped contour
+    float dBead = _fbm(vec2(cos(ang) * 15.0 + warp * 1.6, uv.y * 22.0 - time * 0.42));
+    float beads = smoothstep(0.66, 0.80, dBead) * (0.45 + 0.85 * breakup);
+    float film = smoothstep(0.42, 0.74, _fbm(vec2(cos(ang) * 7.5 + warp, flowY * 0.65))) * 0.28;
+    return clamp((riv1 * 1.05 + riv2 + beads * 1.15 + film) * smoothstep(0.05, 0.36, wetMask), 0.0, 1.45);
   }}
 `;
 
@@ -550,21 +555,30 @@ skirtMat.onBeforeCompile = (shader) => {{
     .replace('#include <common>', `#include <common>\nvarying vec2 vSkirtUv;`)
     .replace('#include <map_fragment>', `
       #include <map_fragment>
-      float su = fract(vSkirtUv.x * 18.0);
-      float sv = fract(vSkirtUv.y * 5.0);
-      float bx = smoothstep(0.14, 0.18, su) * (1.0 - smoothstep(0.82, 0.86, su));
-      float by = smoothstep(0.16, 0.20, sv) * (1.0 - smoothstep(0.80, 0.84, sv));
-      vec3 deepChestnut = vec3(0.088, 0.042, 0.038);
-      vec3 warmBurgundy = vec3(0.185, 0.068, 0.056);
-      vec3 caramelBand  = vec3(0.250, 0.162, 0.120);
-      vec3 creamLine    = vec3(0.70, 0.58, 0.46);
-      vec3 sc = mix(deepChestnut, warmBurgundy, max(bx, by) * 0.78);
-      sc = mix(sc, caramelBand, (bx * by) * 0.48);
-      float lx1 = 1.0 - smoothstep(0.012, 0.030, abs(su - 0.50));
-      float lx2 = 1.0 - smoothstep(0.008, 0.020, abs(su - 0.08));
-      float ly1 = 1.0 - smoothstep(0.014, 0.034, abs(sv - 0.50));
-      float ly2 = 1.0 - smoothstep(0.010, 0.024, abs(sv - 0.10));
-      sc = mix(sc, creamLine, max(max(lx1 * 0.85, lx2 * 0.60), max(ly1 * 0.85, ly2 * 0.60)) * 0.86);
+      float su = fract(vSkirtUv.x * 14.0);
+      float sv = fract(vSkirtUv.y * 3.8);
+      // Symmetrical U & V woven tartan bands (espresso, chestnut, warm umber)
+      float bandU = 1.0 - smoothstep(0.185, 0.215, abs(su - 0.25));
+      float bandV = 1.0 - smoothstep(0.185, 0.215, abs(sv - 0.25));
+      vec3 deepEspresso = vec3(0.032, 0.018, 0.015);
+      vec3 chestnut     = vec3(0.088, 0.042, 0.032);
+      vec3 warmUmber    = vec3(0.145, 0.068, 0.048);
+      vec3 terracotta   = vec3(0.245, 0.082, 0.056);
+      vec3 tanLine      = vec3(0.340, 0.235, 0.172);
+      vec3 creamLine    = vec3(0.560, 0.430, 0.330);
+      vec3 sc = mix(deepEspresso, chestnut, max(bandU, bandV));
+      sc = mix(sc, warmUmber, bandU * bandV);
+      // Terracotta twin accents
+      float tcU = max(1.0 - smoothstep(0.016, 0.028, abs(su - 0.67)), 1.0 - smoothstep(0.016, 0.028, abs(su - 0.83)));
+      float tcV = max(1.0 - smoothstep(0.016, 0.028, abs(sv - 0.67)), 1.0 - smoothstep(0.016, 0.028, abs(sv - 0.83)));
+      sc = mix(sc, terracotta, max(tcU, tcV) * 0.65);
+      // Crisp tan pinstripe & muted cream overcheck
+      float tnU = 1.0 - smoothstep(0.009, 0.018, abs(su - 0.25));
+      float tnV = 1.0 - smoothstep(0.009, 0.018, abs(sv - 0.25));
+      sc = mix(sc, tanLine, max(tnU, tnV) * 0.78);
+      float crU = 1.0 - smoothstep(0.011, 0.021, abs(su - 0.75));
+      float crV = 1.0 - smoothstep(0.011, 0.021, abs(sv - 0.75));
+      sc = mix(sc, creamLine, max(crU, crV) * 0.90);
       sc *= 0.94 + 0.06 * sin(vSkirtUv.x * 420.0) * sin(vSkirtUv.y * 160.0);
       diffuseColor.rgb = sc;
     `);
@@ -678,13 +692,13 @@ function createNylonMaterial(damageTex, detailTex, pullUniforms) {{
     transparent: true,
     depthWrite: false,
     side: THREE.FrontSide,
-    roughness: 0.36,
+    roughness: 0.44,
     metalness: 0.0,
-    sheen: 0.85,
-    sheenRoughness: 0.36,
-    sheenColor: new THREE.Color(0xd8dde8),
+    sheen: 0.52,
+    sheenRoughness: 0.48,
+    sheenColor: new THREE.Color(0x9aa0b2),
     clearcoat: 1.0,
-    clearcoatRoughness: 0.035,
+    clearcoatRoughness: 0.042,
   }});
   mat.customProgramCacheKey = () => 'nylon_pbr_sleeve_v1';
   mat.onBeforeCompile = (shader) => {{
@@ -828,9 +842,9 @@ function createNylonMaterial(damageTex, detailTex, pullUniforms) {{
         vec3 _vN = normalize(vNormal);
         vec3 _vV = normalize(vViewPosition);
         float _ndv = clamp(dot(_vN, _vV), 0.0, 1.0);
-        float _centerA = mix(0.84, 0.40, uSheerness);
-        float _kneeSheer = exp(-pow((vRestPos.y - 0.502) / 0.060, 2.0)) * smoothstep(0.12, 0.85, vRestNormal.z) * 0.14;
-        float _alpha = mix(0.95, max(0.26, _centerA - _kneeSheer), pow(_ndv, 1.25)) * _knit;
+        float _centerA = mix(0.88, 0.46, uSheerness);
+        float _kneeSheer = exp(-pow((vRestPos.y - 0.502) / 0.064, 2.0)) * smoothstep(0.10, 0.85, vRestNormal.z) * 0.16;
+        float _alpha = mix(0.97, max(0.30, _centerA - _kneeSheer), pow(_ndv, 1.32)) * _knit;
 
         float _sThin = clamp(vStretch * 0.82 + _warpF * 0.35, 0.0, 0.78);
         _alpha *= (1.0 - _sThin * 0.58);
@@ -846,12 +860,12 @@ function createNylonMaterial(damageTex, detailTex, pullUniforms) {{
         _alpha = max(_alpha, _rimM * 0.90);
         if (_alpha < 0.004) discard;
 
-        // Clean pure smoky charcoal-black nylon (ZERO cloudy thigh blotches!)
-        vec3 _cSmoke = vec3(0.024, 0.024, 0.030);
-        vec3 _cStr   = vec3(0.24, 0.23, 0.26);
-        vec3 _cWet   = vec3(0.011, 0.011, 0.015);
-        vec3 _cRim   = vec3(0.008, 0.007, 0.010);
-        vec3 _cRung  = vec3(0.32, 0.29, 0.29);
+        // Velvety sheer dark charcoal-black nylon (matches Blender Round 6/7 palette)
+        vec3 _cSmoke = vec3(0.014, 0.014, 0.020);
+        vec3 _cStr   = vec3(0.21, 0.19, 0.21);
+        vec3 _cWet   = vec3(0.007, 0.008, 0.012);
+        vec3 _cRim   = vec3(0.005, 0.005, 0.008);
+        vec3 _cRung  = vec3(0.30, 0.25, 0.24);
 
         vec3 _col = mix(_cSmoke, _cStr, max(_sThin * 0.68, _veilM * 0.50));
         _col = mix(_col, _cWet, clamp(_wetRaw * 0.40 + _liqEdgeN * 0.50, 0.0, 1.0));
@@ -865,8 +879,8 @@ function createNylonMaterial(damageTex, detailTex, pullUniforms) {{
       `)
       .replace('#include <roughnessmap_fragment>', `
         #include <roughnessmap_fragment>
-        roughnessFactor = mix(0.36, 0.14, _liqEdgeN);
-        roughnessFactor = mix(roughnessFactor, 0.55, _sThin);
+        roughnessFactor = mix(0.44, 0.10, _liqEdgeN);
+        roughnessFactor = mix(roughnessFactor, 0.58, _sThin);
       `)
       .replace('#include <normal_fragment_maps>', `
         #include <normal_fragment_maps>
@@ -881,8 +895,8 @@ function createNylonMaterial(damageTex, detailTex, pullUniforms) {{
       .replace('#include <lights_physical_fragment>', `
         #include <lights_physical_fragment>
         #ifdef USE_CLEARCOAT
-          material.clearcoat = _liqEdgeN * (1.0 - _holeM * 0.85) * 0.96;
-          material.clearcoatRoughness = 0.035;
+          material.clearcoat = _liqEdgeN * (1.0 - _holeM * 0.88) * 1.0;
+          material.clearcoatRoughness = 0.042;
         #endif
       `)
       .replace('#include <clearcoat_normal_fragment_maps>', `
@@ -957,7 +971,7 @@ let tearSeed = 1;
 function stampOrganicTear(entry, uv, scale = 1.0, rxMult = 1.0, ryMult = 1.0, withWet = true) {{
   const seed = (tearSeed++) * 1.618;
   const cx = uv.x * TEX_SIZE, cy = uv.y * TEX_SIZE;
-  const rx = 74 * scale * rxMult, ry = 38 * scale * ryMult;
+  const rx = 52 * scale * rxMult, ry = 54 * scale * ryMult;
   const {{ dmg, det }} = entry;
 
   dmg.ctx.save(); dmg.ctx.globalCompositeOperation = 'lighten';
